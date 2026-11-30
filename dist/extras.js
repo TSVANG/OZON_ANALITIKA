@@ -1,19 +1,29 @@
 (()=>{
 const seller=byId('seller-connect'), form=byId('seller-form');
-const server=location.protocol!=='file:'&&!location.hostname.endsWith('.github.io');
+const direct=location.hostname==='tsvang.github.io';
+const server=location.protocol!=='file:';
 form.hidden=!server;
 if(!server)byId('seller-status').textContent='Для проверки Seller API откройте серверную версию или запустите «Запустить сайт.cmd» на компьютере.';
 form.onsubmit=async e=>{
   e.preventDefault();
   const button=form.querySelector('button'), status=byId('seller-status'), field=byId('seller-key');
-  const body=JSON.stringify({op:'seller-check',client:byId('seller-id').value.trim(),secret:field.value.trim()});
+  const client=byId('seller-id').value.trim(), secret=field.value.trim();
+  if(!/^\d{1,20}$/.test(client)||!secret||secret.length>512){status.textContent='Введите числовой Client ID и API-ключ Seller.';return}
   field.value='';button.disabled=true;status.textContent='Проверяем доступ к каталогу Ozon…';
   try{
-    const response=await fetch('/performance',{method:'POST',headers:{'Content-Type':'application/json'},body});
+    const response=await (direct
+      ? fetch('https://api-seller.ozon.ru/v3/product/list',{
+          method:'POST',credentials:'omit',redirect:'error',cache:'no-store',
+          headers:{'Client-Id':client,'Api-Key':secret,'Content-Type':'application/json'},
+          body:JSON.stringify({filter:{visibility:'ALL'},limit:1,last_id:''})
+        })
+      : fetch('/performance',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'seller-check',client,secret})}));
+    if(!response.ok)throw Error('Seller API вернул HTTP '+response.status+'. Проверьте Client ID и права ключа.');
     const result=await response.json();
-    if(!response.ok)throw Error(result.error||'Ошибка Seller API');
-    status.textContent=result.total==null?'Seller API подключается.':'Seller API подключается. Товаров в каталоге: '+result.total+'.';
-  }catch(err){status.textContent=err.message}finally{button.disabled=false}
+    if(direct&&!Array.isArray(result.result?.items))throw Error('Не удалось подтвердить доступ к каталогу.');
+    const total=direct?result.result.total:result.total;
+    status.textContent=total==null?'Seller API подключается.':'Seller API подключается. Товаров в каталоге: ' +total+'.';
+  }catch(err){status.textContent=err instanceof TypeError?'Не удалось связаться с Seller API. Проверьте соединение и повторите запрос.':err.message}finally{button.disabled=false}
 };
 
 const sheetHeaders=['SKU','Артикул','Себестоимость, ₽/шт.'];
@@ -66,4 +76,5 @@ byId('cost-file').onchange=async e=>{
  }catch(err){status.textContent=err.message}
 };
 })();
+
 

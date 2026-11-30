@@ -57,6 +57,7 @@ byId('sync').onclick=async()=>{
 if(location.hostname.endsWith('.github.io')){
  const panel=byId('sync').closest('details');
  const note=document.createElement('p');
- note.textContent='На GitHub Pages расчёт работает по Excel. Для подключения рекламного API запустите «Запустить сайт.cmd» из копии проекта на компьютере.';
+ note.textContent='Сверка рекламных кампаний через Performance API доступна в серверной версии. Seller API подключается отдельно в блоке над отчётом.';
  panel.replaceWith(note);
 }
+
