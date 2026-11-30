@@ -52,7 +52,7 @@ async function upload(file){
       if(id===generation)status.textContent=loaded?'Отчёт добавлен во вкладку «Воронка продаж».':'Подробности загрузки показаны во вкладке «Воронка продаж».';
       return;
     }
-    const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');if(id!==generation)return;current=readReport(bytes,book);current.fingerprint=fingerprint;byId('period').textContent=current.period;
+    const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');if(id!==generation)return;current=readReport(bytes,book);current.fingerprint=fingerprint;if(view==='funnel')view='unit';byId('period').textContent=current.period;
     status.textContent=file.name+' · '+current.count.toLocaleString('ru-RU')+' операций';render();
   }catch(e){if(id!==generation)return;status.className='error';status.textContent='Отчёт не загружен. '+e.message}
 }
