@@ -1,4 +1,4 @@
-function readReport(bytes) {
+function readOzonWorkbook(bytes) {
   // Some Ozon exports encode Cyrillic as XML character references in string cells.
   // Normalize non-ASCII references before SheetJS decodes the workbook.
   const entries = fflate.unzipSync(new Uint8Array(bytes));
@@ -10,7 +10,9 @@ function readReport(bytes) {
       return cp>=128 && cp<=0x10ffff ? String.fromCodePoint(cp) : match;
     }));
   }
-  const book = XLSX.read(fflate.zipSync(entries,{level:0}),{type:'array',nodim:true});
+  return XLSX.read(fflate.zipSync(entries,{level:0}),{type:'array',nodim:true});
+}
+function readReport(bytes, book = readOzonWorkbook(bytes)) {
   const norm = x=>String(x??'').trim().toLocaleLowerCase('ru').replace(/ё/g,'е').replace(/\s+/g,' ');
   const fields = ['Группа услуг','Тип начисления','Артикул','Количество','Сумма итого, руб.'].map(norm);
   function numeric(x,context) {
@@ -57,3 +59,4 @@ function calculate(report,costs) {
   const tax=accrued*0.06;
   return {accrued,cogs,tax,profit:accrued-cogs-tax};
 }
+

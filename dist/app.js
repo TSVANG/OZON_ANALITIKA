@@ -45,9 +45,16 @@ async function upload(file){
   try{
     if(!/\.xlsx$/i.test(file.name)) throw Error('Выберите файл .xlsx.');
     const bytes=await file.arrayBuffer();if(id!==generation)return;
-    const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');if(id!==generation)return;current=readReport(bytes);current.fingerprint=fingerprint;byId('period').textContent=current.period;
+    const book=readOzonWorkbook(bytes);
+    if(window.isFunnelWorkbook(book)){
+      view='funnel';render();
+      const loaded=await window.addFunnelWorkbook(book,file.name);
+      if(id===generation)status.textContent=loaded?'Отчёт добавлен во вкладку «Воронка продаж».':'Подробности загрузки показаны во вкладке «Воронка продаж».';
+      return;
+    }
+    const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');if(id!==generation)return;current=readReport(bytes,book);current.fingerprint=fingerprint;byId('period').textContent=current.period;
     status.textContent=file.name+' · '+current.count.toLocaleString('ru-RU')+' операций';render();
-  }catch(e){if(id!==generation)return;current=null;['profit','accrued','cogs','tax'].forEach(k=>byId(k).textContent='—');byId('hint').textContent='';byId('period').textContent='';render();status.className='error';status.textContent='Отчёт не загружен. '+e.message}
+  }catch(e){if(id!==generation)return;status.className='error';status.textContent='Отчёт не загружен. '+e.message}
 }
 byId('file').onchange=e=>{upload(e.target.files[0]);e.target.value=''};
 const drop=byId('drop');drop.ondragover=e=>{e.preventDefault();drop.classList.add('drag')};drop.ondragleave=()=>drop.classList.remove('drag');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('drag');upload(e.dataTransfer.files[0])};
