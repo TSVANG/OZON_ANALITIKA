@@ -48,16 +48,21 @@ byId('sync').onclick=async()=>{
   if(location.protocol==='file:'){byId('sync-status').textContent='Для API откройте опубликованный сайт или запустите «Запустить сайт.cmd» из папки проекта.';return}
   ledgerUi.running=true;const report=current,month=ledgerUi.month,button=byId('sync');button.disabled=true;
   const progress=msg=>{if(current===report)byId('sync-status').textContent=msg};
+  let received=false;
   try{const dates=reportDates(current.period,month);
-    const opts={...dates,client:byId('perf-id').value.trim(),secret:byId('perf-secret').value,monthly:unitData().campaigns,progress,partial:v=>{if(current!==report)return;ledgerUi.data.set(month,v);saveUnitData();if(view==='unit'||view==='compare')drawUnits()}};
+    const opts={...dates,client:byId('perf-id').value.trim(),secret:byId('perf-secret').value.trim(),monthly:unitData().campaigns,progress,partial:v=>{if(current!==report)return;received=true;ledgerUi.data.set(month,v);saveUnitData();if(view==='unit'||view==='compare')drawUnits()}};
     byId('perf-secret').value='';progress('Получаем сводку кампаний за '+month+'…');const result=await syncPerformance(opts);
     progress('Сверка за '+month+' завершена. '+result.notes.join(' '));
-  }catch(e){progress(e.message+' Полученные данные сохранены в текущем отчёте.')}finally{ledgerUi.running=false;button.disabled=false}
+  }catch(e){progress(e.message+(received?' Полученная часть статистики доступна в таблице.':' Этот запрос не загрузил статистику.'))}finally{ledgerUi.running=false;button.disabled=false}
 };
-if(location.hostname.endsWith('.github.io')){
- const panel=byId('sync').closest('details');
- const note=document.createElement('p');
- note.textContent='Сверка рекламных кампаний через Performance API доступна в серверной версии. Seller API подключается отдельно в блоке над отчётом.';
- panel.replaceWith(note);
-}
 
+
+
+if (location.hostname.endsWith('.github.io')) {
+  const panel = byId('sync').closest('details');
+  const note = el('p', 'Для сверки рекламы нужен отдельный ключ Performance API. Откройте версию со сверкой, загрузите туда Excel с начислениями и выберите «Сверка рекламы». ');
+  const link = el('a', 'Открыть версию со сверкой рекламы');
+  link.href = 'https://ozon-accruals-desk-29.handyniche5.chatgpt.site/';
+  note.append(link);
+  panel.replaceWith(note);
+}

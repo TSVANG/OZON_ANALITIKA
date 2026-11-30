@@ -33,6 +33,9 @@ async function syncPerformance(options){
   async function call(op,params={},binary=false){
     if(steps++)await sleepApi(1200);
     const response=await fetch('/performance',{method:'POST',headers:{'Content-Type':'application/json',...(token?{'x-performance-token':token}:{})},body:JSON.stringify({op,from,to,...params})});
+    if(op==='token' && response.status===401){
+      throw Error('Ozon отклонил рекламные доступы (401). Введите Client ID и Client Secret из раздела Performance API. Ключ Seller API здесь не подходит.');
+    }
     if(!response.ok){const msg=await response.json().catch(()=>({}));throw Error((msg.error||'Ошибка связи с сайтом.')+(response.status===429?' Пауза Ozon: '+(response.headers.get('Retry-After')||60)+' с.':''))}
     return binary?response.arrayBuffer():response.json();
   }
@@ -68,3 +71,4 @@ async function syncPerformance(options){
   }
   return result;
 }
+
