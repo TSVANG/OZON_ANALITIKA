@@ -15,6 +15,7 @@ function totals(){
 function render(){
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(view===b.dataset.view)));
   const funnel=view==='funnel';
+  byId('cost-tools').hidden=view!=='products';
   byId('funnel').hidden=!funnel;byId('hint').hidden=funnel;byId('grid').hidden=funnel;
   if(funnel){byId('unit-tools').hidden=true;return}
   const unitView=view==='unit'||view==='compare';
@@ -52,3 +53,4 @@ byId('file').onchange=e=>{upload(e.target.files[0]);e.target.value=''};
 const drop=byId('drop');drop.ondragover=e=>{e.preventDefault();drop.classList.add('drag')};drop.ondragleave=()=>drop.classList.remove('drag');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('drag');upload(e.dataTransfer.files[0])};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{view=b.dataset.view;render()});
 render();
+

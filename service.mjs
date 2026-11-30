@@ -3,6 +3,16 @@ const json=(value,status=200,headers={})=>Response.json(value,{status,headers:{'
 export async function api(request,env={}){
   if(request.method!=='POST'||request.headers.get('origin')!==new URL(request.url).origin||request.headers.get('content-type')?.split(';')[0]!=='application/json')return json({error:'Запрос разрешён только из приложения.'},403);
   const {op,client,secret,from,to,ids,uuid}=await request.json();
+  if(op==='seller-check'){
+    if(typeof client!=='string'||!/^\d{1,20}$/.test(client)||typeof secret!=='string'||!secret||secret.length>512)return json({error:'Введите Client ID и API-ключ Seller.'},400);
+    const response=await fetch('https://api-seller.ozon.ru/v3/product/list',{
+      method:'POST',redirect:'error',headers:{'Client-Id':client,'Api-Key':secret,'Content-Type':'application/json'},
+      body:JSON.stringify({filter:{visibility:'ALL'},limit:1,last_id:''})
+    });
+    if(!response.ok)return json({error:'Seller API вернул HTTP '+response.status+'. Проверьте ключ и доступ к каталогу.'},response.status);
+    const data=await response.json();
+    return json({total:data.result?.total??null});
+  }
   let endpoint,body;
   if(op==='token'){if(!(client||env.OZON_CLIENT_ID)||!(secret||env.OZON_CLIENT_SECRET))return json({error:'Введите Client ID и Client Secret из Ozon Performance.'},400);
     endpoint='/token';body={client_id:client||env.OZON_CLIENT_ID,client_secret:secret||env.OZON_CLIENT_SECRET,grant_type:'client_credentials'};
@@ -25,3 +35,4 @@ export async function api(request,env={}){
   if(op==='token'){const t=await upstream.json();return json({access_token:t.access_token})}
   return new Response(upstream.body,{headers:{'Content-Type':upstream.headers.get('content-type')||'application/octet-stream','Cache-Control':'no-store'}});
 }
+
