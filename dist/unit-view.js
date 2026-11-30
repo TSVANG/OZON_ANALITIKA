@@ -54,4 +54,9 @@ byId('sync').onclick=async()=>{
     progress('Сверка за '+month+' завершена. '+result.notes.join(' '));
   }catch(e){progress(e.message+' Полученные данные сохранены в текущем отчёте.')}finally{ledgerUi.running=false;button.disabled=false}
 };
-
+if(location.hostname.endsWith('.github.io')){
+ const panel=byId('sync').closest('details');
+ const note=document.createElement('p');
+ note.textContent='На GitHub Pages расчёт работает по Excel. Для подключения рекламного API запустите «Запустить сайт.cmd» из копии проекта на компьютере.';
+ panel.replaceWith(note);
+}
