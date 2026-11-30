@@ -1,0 +1,7 @@
+.env*
+*.xlsx
+*.csv
+*.json
+!.gitignore
+dist/server/
+.openai/
