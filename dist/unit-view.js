@@ -50,6 +50,9 @@ byId('sync').onclick=async()=>{
   const progress=msg=>{if(current===report)byId('sync-status').textContent=msg};
   let received=false;
   try{const dates=reportDates(current.period,month);
+    if(current.ranges && !window.hasAccrualCoverage(current.ranges,dates.from,dates.to)){
+      throw Error('За часть выбранного месяца нет финансовых Excel. Добавьте недостающие дни или сузьте период в «Моноотчёте».');
+    }
     const opts={...dates,client:byId('perf-id').value.trim(),secret:byId('perf-secret').value.trim(),monthly:unitData().campaigns,progress,partial:v=>{if(current!==report)return;received=true;ledgerUi.data.set(month,v);saveUnitData();if(view==='unit'||view==='compare')drawUnits()}};
     byId('perf-secret').value='';progress('Получаем сводку кампаний за '+month+'…');const result=await syncPerformance(opts);
     progress('Сверка за '+month+' завершена. '+result.notes.join(' '));
@@ -57,12 +60,3 @@ byId('sync').onclick=async()=>{
 };
 
 
-
-if (location.hostname.endsWith('.github.io')) {
-  const panel = byId('sync').closest('details');
-  const note = el('p', 'Для сверки рекламы нужен отдельный ключ Performance API. Откройте версию со сверкой, загрузите туда Excel с начислениями и выберите «Сверка рекламы». ');
-  const link = el('a', 'Открыть версию со сверкой рекламы');
-  link.href = 'https://ozon-accruals-desk-29.handyniche5.chatgpt.site/';
-  note.append(link);
-  panel.replaceWith(note);
-}

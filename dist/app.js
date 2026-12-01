@@ -10,10 +10,16 @@ function totals(){
   for(const [id,value] of Object.entries(calculate(current,costs))) byId(id).textContent=rub(value);
   const missing=[...current.products].filter(([a,p])=>p.sold!==p.returned&&costs.get(a)==null).length;
   const extra=[...current.groups.keys()].filter(g=>!reference.groups.includes(g));
-  byId('hint').textContent=[missing?'Без себестоимости: '+missing+' арт. Прибыль учитывает их по 0 ₽.':'',extra.length?'Вне формулы шаблона: '+extra.join(', ')+'.':''].filter(Boolean).join(' ');
+  byId('hint').textContent=[missing?'Без себестоимости: '+missing+' арт. Прибыль учитывает их по 0 ₽.':'',extra.length?'Дополнительные группы Ozon включены: '+extra.join(', ')+'.':''].filter(Boolean).join(' ');
 }
 function render(){
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(view===b.dataset.view)));
+  const mono = view==='mono';
+  byId('mono').hidden = !mono;
+  if (mono) {
+    for (const id of ['unit-tools','cost-tools','funnel','hint','grid']) byId(id).hidden=true;
+    return;
+  }
   const funnel=view==='funnel';
   byId('cost-tools').hidden=view!=='products';
   byId('funnel').hidden=!funnel;byId('hint').hidden=funnel;byId('grid').hidden=funnel;
@@ -52,7 +58,7 @@ async function upload(file){
       if(id===generation)status.textContent=loaded?'Отчёт добавлен во вкладку «Воронка продаж».':'Подробности загрузки показаны во вкладке «Воронка продаж».';
       return;
     }
-    const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');if(id!==generation)return;current=readReport(bytes,book);current.fingerprint=fingerprint;if(view==='funnel')view='unit';byId('period').textContent=current.period;
+    const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');if(id!==generation)return;current=readReport(bytes,book);current.fingerprint=fingerprint;if(view==='funnel'||view==='mono')view='unit';byId('period').textContent=current.period;
     status.textContent=file.name+' · '+current.count.toLocaleString('ru-RU')+' операций';render();
   }catch(e){if(id!==generation)return;status.className='error';status.textContent='Отчёт не загружен. '+e.message}
 }

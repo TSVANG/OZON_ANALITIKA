@@ -1,9 +1,3 @@
-const adGroup='Продвижение и реклама';
-function monthKey(value){
-  if(typeof value==='number'){const d=XLSX.SSF.parse_date_code(value);return d?d.y+'-'+String(d.m).padStart(2,'0'):''}
-  const s=String(value??''); const m=s.match(/^(\d\d)[./](\d\d)[./](\d{4}|\d{2})\b/);
-  return m?(m[3].length===2?'20':'')+m[3]+'-'+m[2]:s.match(/^\d{4}-\d\d(?=-)/)?.[0]||'';
-}
 function kopecks(value){return Math.round(value*100)}
 function distribute(amount,weights,add){
   if(!amount)return;
@@ -20,12 +14,12 @@ function units(report,month,costs,api,mapping){
   for(const x of rows){
     if(x.a&&x.sku){const old=skuMap.get(x.sku);skuMap.set(x.sku,old===undefined||old===x.a?x.a:null)}
     const p=item(x.a);
-    if(x.t==='Выручка')p.net+=x.q;
-    if(x.t==='Возврат выручки')p.net-=x.q;
-    if(!reference.groups.includes(x.g))continue;
+    const movement=accrualMovement(x.t);
+    if(movement==='sale')p.net+=x.q;
+    if(movement==='return')p.net-=x.q;
     referenceCents+=x.amount;
     if(['Продажи','Возвраты'].includes(x.g))p.turn+=x.amount;
-    if(x.g===adGroup&&!/подписк/i.test(x.t)){
+    if(isAdvertisingAccrual(x.g,x.t)){
       const key=x.t+'|'+x.id,c=campaigns.get(key)||{key,id:x.id,type:x.t,finance:0,anonymous:0,direct:0};
       c.finance-=x.amount;
       if(x.a){p.ads-=x.amount;p.accrued+=x.amount;c.direct-=x.amount}else c.anonymous-=x.amount;
@@ -61,3 +55,4 @@ function units(report,month,costs,api,mapping){
   const target=referenceCents-taxTarget-active.reduce((n,p)=>n+p.cost,0);
   return {products:active,campaigns:[...campaigns.values()],target,delta:active.reduce((n,p)=>n+p.profit,0)-target,common}
 }
+

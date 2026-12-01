@@ -1,3 +1,15 @@
+function accrualDay(value) {
+  const pad = number => String(number).padStart(2,'0');
+  if (typeof value === 'number') {
+    const date = XLSX.SSF.parse_date_code(value);
+    return date ? date.y+'-'+pad(date.m)+'-'+pad(date.d) : '';
+  }
+  const text = String(value??'').trim();
+  const parts = text.match(/^(\d{2})[./](\d{2})[./](\d{4}|\d{2})\b/);
+  if (parts) return (parts[3].length===2?'20':'')+parts[3]+'-'+parts[2]+'-'+parts[1];
+  return text.match(/^\d{4}-\d{2}-\d{2}\b/)?.[0]||'';
+}
+
 function readOzonWorkbook(bytes) {
   // Some Ozon exports encode Cyrillic as XML character references in string cells.
   // Normalize non-ASCII references before SheetJS decodes the workbook.
@@ -12,6 +24,28 @@ function readOzonWorkbook(bytes) {
   }
   return XLSX.read(fflate.zipSync(entries,{level:0}),{type:'array',nodim:true});
 }
+
+function accrualMovement(type) {
+  const label=String(type).trim().toLowerCase();
+  if (label==='выручка' || label==='сумма реализации') return 'sale';
+  if (label==='возврат выручки' || label==='возврат суммы реализации') return 'return';
+  return '';
+}
+
+const marketplacePromoTypes = new Set([
+  'оплата за клик',
+  'продвижение с оплатой за заказ',
+  'реклама в сети интернет на сайте',
+  'внешнее продвижение',
+  'ozon рассрочка'
+]);
+function isAdvertisingAccrual(group,type) {
+  const label=String(type).trim().toLowerCase();
+  if (group==='Продвижение и реклама') return !label.includes('подписк');
+  if (group.trim().toLowerCase()!=='услуги маркетплейса и штрафы') return false;
+  return marketplacePromoTypes.has(label) || /^рассылка пуш-уведомлений(?:\s*:|$)/u.test(label);
+}
+
 function readReport(bytes, book = readOzonWorkbook(bytes)) {
   const norm = x=>String(x??'').trim().toLocaleLowerCase('ru').replace(/ё/g,'е').replace(/\s+/g,' ');
   const fields = ['Группа услуг','Тип начисления','Артикул','Количество','Сумма итого, руб.'].map(norm);
@@ -37,14 +71,16 @@ function readReport(bytes, book = readOzonWorkbook(bytes)) {
       if(!g&&!t) throw Error('Не удалось определить операцию в строке '+(i+1));
       const amount=Math.round(numeric(v,i+1)*100);
       const group=canonical(groups,String(g||'Без группы')), type=canonical(types,String(t||'Без типа'));
+      const qty=numeric(q,i+1), movement=accrualMovement(type), day=accrualDay(rows[i][dateCol]);
+      const article=a!=null&&String(a).trim()?canonical(products,String(a).trim()):'';
       groups.set(group,(groups.get(group)||0)+amount); types.set(type,(types.get(type)||0)+amount);
-      if(a!=null && String(a).trim()){
-        const article=canonical(products,String(a).trim()), product=products.get(article)||{sold:0,returned:0};
-        if(norm(type)==='выручка') product.sold+=numeric(q,i+1);
-        if(norm(type)==='возврат выручки') product.returned+=numeric(q,i+1);
+      if(article){
+        const product=products.get(article)||{sold:0,returned:0};
+        if(movement==='sale') product.sold+=qty;
+        if(movement==='return') product.returned+=qty;
         products.set(article,product);
       }
-      ledger.push({month:monthKey(rows[i][dateCol]),a:a==null?'':canonical(products,String(a).trim()),sku:String(rows[i][skuCol]??''),id:String(rows[i][idCol]??''),g:group,t:type,q:numeric(q,i+1),amount});
+      ledger.push({day,month:day.slice(0,7),a:article,sku:String(rows[i][skuCol]??''),id:String(rows[i][idCol]??''),g:group,t:type,q:qty,amount});
       count++;
     }
     if(!count) throw Error('В отчёте есть заголовки, но нет операций.');
@@ -53,7 +89,7 @@ function readReport(bytes, book = readOzonWorkbook(bytes)) {
   throw Error('Нужен отчёт по начислениям Ozon с колонками «Группа услуг», «Тип начисления», «Артикул», «Количество» и «Сумма итого, руб.».');
 }
 function calculate(report,costs) {
-  const accrued=reference.groups.reduce((sum,g)=>sum+report.groups.get(g),0)/100;
+  const accrued=[...report.groups.values()].reduce((sum,amount)=>sum+amount,0)/100;
   let cogs=0;
   for(const [a,p] of report.products) cogs+=(p.sold-p.returned)*(costs.get(a)??0);
   const tax=accrued*0.06;
