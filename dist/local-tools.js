@@ -157,13 +157,31 @@ function drawMonthly() {
     target.append(el('p','В выбранном диапазоне нет загруженных операций.'));
     return;
   }
+  setupUnits();
+  const model=periodUnits(current,costs,ledgerUi.data,ledgerUi.maps);
   const table=el('table'),head=table.createTHead().insertRow(),body=table.createTBody();
-  for(const label of ['Месяц','Операции','Начислено','Себестоимость','Налог','Прибыль'])head.append(el('th',label));
+  const monthlyValues=(title,count,row)=>[title,number(count),money(row.turn),money(row.ads),money(row.accrued),money(row.cost),money(row.tax),money(row.profit)];
+  const appendRow=(section,values)=>{const row=section.insertRow();for(const value of values)row.insertCell().textContent=value;return row};
+  for(const label of ['Месяц','Операции','Оборот','Реклама','Начислено','Себестоимость','Налог','Прибыль'])head.append(el('th',label));
   for(const [month,rows] of [...ledgerByMonth].sort(([a],[b])=>a.localeCompare(b))){
-    const result=calculate(fromLedger(rows),costs),row=body.insertRow();
-    for(const v of [month,number(rows.length),rub(result.accrued),rub(result.cogs),rub(result.tax),rub(result.profit)]) row.insertCell().textContent=v;
+    appendRow(body,monthlyValues(month,rows.length,model.byMonth.get(month)));
   }
-  target.append(table,el('p','Откройте «Юнит-экономика», чтобы посмотреть товары по месяцам, или «Группы услуг» для суммы по выбранному диапазону.'));
+  appendRow(table.createTFoot(),monthlyValues('Итого за период',current.count,model.total));
+  const wrap=el('div');wrap.className='table-scroll';wrap.append(table);
+  target.append(el('h3','Итоги по месяцам'),wrap);
+  if(model.rounding)target.append(el('p','В общем итоге налог округлён за весь выбранный диапазон.'));
+  const productTable=el('table'),productHead=productTable.createTHead().insertRow(),productBody=productTable.createTBody();
+  for(const label of ['Артикул','Продано нетто','Оборот','Реклама','Оценка рекламы','ДРР','Общие начисления','Начислено','Себестоимость','Налог','Прибыль','Прибыль / шт.'])productHead.append(el('th',label));
+  const productValues=(title,row)=> {
+    const drr=row.turn>0?(row.ads/row.turn*100).toLocaleString('ru-RU',{maximumFractionDigits:2})+'%':'—';
+    const mark=row.missingCost?' *':'';
+    return [title,number(row.net),money(row.turn),money(row.ads),money(row.estimatedAds),drr,money(row.shared),money(row.accrued),money(row.cost)+mark,money(row.tax),money(row.profit)+mark,row.net>0?money(row.profit/row.net)+mark:'—'];
+  };
+  for(const item of model.items)appendRow(productBody,productValues(item.a||'Остаток магазина',item));
+  appendRow(productTable.createTFoot(),productValues('Итого за период',{...model.total,missingCost:model.items.some(item=>item.missingCost)}));
+  const productWrap=el('div');productWrap.className='table-scroll';productWrap.append(productTable);
+  target.append(el('h3','Юнит-экономика за выбранный период'),productWrap);
+  target.append(el('p','Строки по товарам складываются из помесячных расчётов. ДРР за весь период рассчитан по сумме расходов и оборота. * Для товара не заполнена себестоимость.'));
 }
 
 byId('mono-files').onchange=event=>{
@@ -253,4 +271,3 @@ byId('finance-check').onsubmit=async event=>{
   } catch(error){result.textContent=error.message} finally{button.disabled=false}
 };
 })();
-

@@ -7,7 +7,7 @@ let current=null,view='unit',generation=0;
 const el=(tag,text)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;return node};
 function totals(){
   if(!current)return;
-  for(const [id,value] of Object.entries(calculate(current,costs))) byId(id).textContent=rub(value);
+  for(const [id,value] of Object.entries(calculate(current,costs))){ const metric=byId(id);metric.textContent=rub(value);metric.dataset.tone=value<0?'negative':value>0?'positive':''; }
   const missing=[...current.products].filter(([a,p])=>p.sold!==p.returned&&costs.get(a)==null).length;
   const extra=[...current.groups.keys()].filter(g=>!reference.groups.includes(g));
   byId('hint').textContent=[missing?'Без себестоимости: '+missing+' арт. Прибыль учитывает их по 0 ₽.':'',extra.length?'Дополнительные группы Ozon включены: '+extra.join(', ')+'.':''].filter(Boolean).join(' ');
@@ -66,4 +66,3 @@ byId('file').onchange=e=>{upload(e.target.files[0]);e.target.value=''};
 const drop=byId('drop');drop.ondragover=e=>{e.preventDefault();drop.classList.add('drag')};drop.ondragleave=()=>drop.classList.remove('drag');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('drag');upload(e.dataTransfer.files[0])};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{view=b.dataset.view;render()});
 render();
-

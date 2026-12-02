@@ -56,3 +56,33 @@ function units(report,month,costs,api,mapping){
   return {products:active,campaigns:[...campaigns.values()],target,delta:active.reduce((n,p)=>n+p.profit,0)-target,common}
 }
 
+const periodUnitFields=['net','turn','accrued','ads','estimatedAds','shared','cost','tax','profit'];
+function periodUnits(report,costs,apiByMonth,mappingByMonth) {
+  const months=[...new Set(report.ledger.map(row=>row.month))].sort();
+  const products=new Map(), byMonth=new Map();
+  const empty=()=>Object.fromEntries(periodUnitFields.map(field=>[field,0]));
+  const add=(to,from)=>{for(const field of periodUnitFields)to[field]+=from[field]};
+  for(const month of months){
+    const result=units(report,month,costs,apiByMonth?.get(month),mappingByMonth?.get(month));
+    const monthly=empty();
+    for(const row of result.products){
+      if(!products.has(row.a))products.set(row.a,{a:row.a,...empty()});
+      const product=products.get(row.a);
+      add(product,row);
+      add(monthly,row);
+      if(row.net!==0&&row.a&&costs.get(row.a)==null)product.missingCost=true;
+    }
+    byMonth.set(month,monthly);
+  }
+  const total=empty();
+  const items=[...products.values()].sort((a,b)=>b.turn-a.turn||a.a.localeCompare(b.a));
+  for(const row of items)add(total,row);
+  const rounding=Math.round(total.accrued*.06)-total.tax;
+  if(items.length&&rounding){
+    items[0].tax+=rounding;
+    items[0].profit-=rounding;
+    total.tax+=rounding;
+    total.profit-=rounding;
+  }
+  return {items,total,byMonth,rounding};
+}

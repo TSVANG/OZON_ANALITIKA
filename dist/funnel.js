@@ -12,6 +12,18 @@ const metrics = [
   ['buyRate', 'Конверсия из заказа в выкуп', true],
   ['bought', 'Выкуплено товаров']
 ];
+const optionalMetrics = [
+  ['nativeCpo', ['CPO','CPO (₽)','CPO, ₽','Стоимость заказа (CPO)']],
+  ['adSpend', ['Расходы на продвижение','Расходы на рекламу','Расходы на продвижение, ₽','Расходы на рекламу, ₽']]
+];
+const importedMetrics = [...metrics,...optionalMetrics];
+const technical = [
+  ['technicalCtr','CTR, %',true,'Переходы в карточку / показы всего'],
+  ['technicalCcr','CCR, %',true,'Добавления в корзину всего / переходы в карточку'],
+  ['technicalOcr','OCR, %',true,'Заказано товаров / добавления в корзину всего'],
+  ['technicalCpo','CPO, ₽',false,'CPO из отчёта или расходы на продвижение / заказанные товары']
+];
+const ratio = (a,b) => a!=null && b>0 ? a/b : null;
 const norm = value => String(value ?? '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
 const get = id => document.getElementById(id);
 function element(tag, text) {
@@ -22,7 +34,7 @@ function element(tag, text) {
 const number = new Intl.NumberFormat('ru-RU', {maximumFractionDigits: 2});
 const percent = new Intl.NumberFormat('ru-RU', {style: 'percent', maximumFractionDigits: 2});
 const changePercent = new Intl.NumberFormat('ru-RU', {style: 'percent', maximumFractionDigits: 2, signDisplay: 'exceptZero'});
-const display = (value, rate) => value == null ? '—' : (rate ? percent : number).format(value);
+const display = (value, rate, key) => value == null ? '—' : key==='technicalCpo' ? rub(value) : (rate ? percent : number).format(value);
 const isFunnel = book => book.SheetNames.some(name => norm(name) === 'по товарам');
 const slots = Array.from(document.querySelectorAll('[data-f-slot]'), card => ({
   card, input: card.querySelector('input'), remove: card.querySelector('button'),
@@ -41,24 +53,31 @@ function parse(book) {
   const columns = new Map(metrics.map(([key, label]) => [key, Math.max(names.indexOf(norm(label)), subheader.indexOf(norm(label)))]));
   const missing = metrics.filter(([key]) => columns.get(key) < 0);
   if (missing.length === metrics.length) throw Error('Не найдены показатели воронки. В Ozon выберите набор «Все показатели».');
+  for (const [key, labels] of optionalMetrics) {
+    columns.set(key,Math.max(...labels.map(label=>Math.max(names.indexOf(norm(label)),subheader.indexOf(norm(label))))));
+  }
   const sku = names.indexOf('sku'), article = names.indexOf('артикул'), scheme = names.indexOf('схема работы');
   const candidates = new Map();
   for (const row of rows.slice(header + 1)) {
     if (!/^\d+$/.test(String(row[sku] ?? '').trim())) continue;
     const product = {sku: String(row[sku]).trim(), article: String(row[article] || row[sku]).trim(), name: String(row[0] || ''), scheme: String(row[scheme] || '').split(',').map(part => part.trim()).sort().join(', ')};
-    for (const [key, , rate] of metrics) {
+    for (const [key, , rate] of importedMetrics) {
       const value = row[columns.get(key)];
       const text = String(value ?? '').trim();
-      const numeric = Number(text.replace(/\s/g, '').replace(',', '.').replace(/%$/, ''));
+      const numeric = Number(text.replace(/\s/g, '').replace(',', '.').replace(/[%₽]$/, ''));
       product[key] = text && Number.isFinite(numeric) && numeric >= 0 ? (rate && text.endsWith('%') ? numeric / 100 : numeric) : null;
     }
+    product.technicalCtr=ratio(product.visits,product.shows);
+    product.technicalCcr=ratio(product.cart,product.visits);
+    product.technicalOcr=ratio(product.orders,product.cart);
+    product.technicalCpo=product.nativeCpo??ratio(product.adSpend,product.orders);
     const key = identity(product);
     const group = candidates.get(key) || [];
     group.push(product);
     candidates.set(key, group);
   }
   // The exports can repeat empty rows for the same SKU and scheme.
-  const active = product => metrics.some(([key]) => product[key] > 0);
+  const active = product => importedMetrics.some(([key]) => product[key] > 0);
   const products = new Map();
   const ambiguous = new Set();
   for (const [key, group] of candidates) {
@@ -66,7 +85,7 @@ function parse(book) {
     if (withActivity.length <= 1) products.set(key, withActivity[0] || group[0]);
     else {
       const first = withActivity[0];
-      if (withActivity.every(product => metrics.every(([metric]) => product[metric] === first[metric]))) products.set(key, first);
+      if (withActivity.every(product => importedMetrics.every(([metric]) => product[metric] === first[metric]))) products.set(key, first);
       else ambiguous.add(key);
     }
   }
@@ -97,6 +116,15 @@ function pick(report, choice) {
 }
 
 function funnel(out, product) {
+  const efficiency=element('dl');efficiency.className='f-technical';
+  for(const [key,label,rate,formula] of technical){
+    const item=element('div');
+    const description=element('dd',formula);description.className='f-formula';
+    item.append(element('dt',label),element('dd',display(product[key],rate,key)),description);
+    efficiency.append(item);
+  }
+  out.append(efficiency);
+  if(product.technicalCpo==null)out.append(element('p','В этой выгрузке нет CPO или суммы рекламных расходов по товару для расчёта.'));
   const stages = [
     ['Показы', product.shows, 'В поиске и каталоге: ' + display(product.search)],
     ['Переходы в карточку', product.visits, 'CTR поиска и каталога: ' + display(product.ctr, true)],
@@ -140,10 +168,11 @@ function comparison(out, periods, products) {
     header.append(cell);
   }
   const body = table.createTBody();
-  for (const [key, label, rate] of metrics) {
+  for (const [key, label, rate, formula] of [...technical,...metrics]) {
     const row = body.insertRow();
     const title = element('th', label);
     title.scope = 'row';
+    if(formula){title.title=formula;row.className='f-technical-row'}
     row.append(title);
     for (const [i, product] of products.entries()) {
       const current = product?.[key];
@@ -155,7 +184,7 @@ function comparison(out, periods, products) {
         cell.textContent = delta == null ? '—' : changePercent.format(delta);
         if (delta == null) cell.title = 'Нет значения или предыдущий показатель равен нулю';
       }
-      row.insertCell().textContent = display(current, rate);
+      row.insertCell().textContent = display(current, rate, key);
     }
   }
   const scroll = element('div');
@@ -164,6 +193,7 @@ function comparison(out, periods, products) {
   scroll.setAttribute('aria-label', 'Таблица сравнения показателей воронки');
   scroll.append(table);
   out.append(heading, scroll, element('small', 'Динамика показывает относительное изменение к предыдущему периоду, в том числе для конверсий. «—» означает, что показателя нет в файле или база для расчёта равна нулю.'));
+  if(products.some(product=>product&&product.technicalCpo==null))out.append(element('p','Для CPO нужен готовый показатель из отчёта или сумма расходов на продвижение по товару.'));
   const schemes = new Set(products.filter(Boolean).map(product => product.scheme).filter(Boolean));
   if (schemes.size > 1) out.append(element('p', 'Схемы работы в выгрузках различаются. При сравнении учитывайте фильтры Ozon.'));
   if (products.some(product => !product)) {
@@ -291,4 +321,3 @@ window.addFunnelWorkbook = async (book, filename) => {
   return Boolean(slot.report);
 };
 })();
-
